@@ -622,14 +622,14 @@
            (lambda (macro-op)
              (if (Cyc-macro? macro-op)
                ;; Compiled macro, call directly
-               (let* ((expanded (_expand exp a-env rename-env '() local-renamed))
+               (let* ((expanded (_expand-toplevel exp a-env rename-env local-renamed))
                       (cleaned (macro:cleanup expanded rename-env)))
                  (analyze cleaned
                           a-env
                           rename-env
                           local-renamed))
                ;; Interpreted macro, build expression and eval
-               (let* ((expanded (_expand exp a-env rename-env '() local-renamed))
+               (let* ((expanded (_expand-toplevel exp a-env rename-env local-renamed))
                       (cleaned (macro:cleanup expanded rename-env)))
                  (analyze
                    cleaned
@@ -1236,6 +1236,42 @@
           exp))))
     (else
       (error "unknown exp: " exp))))
+
+;; Expand a macro use found by the interpreter. Same as _expand, except that
+;; a (begin ...) produced by a macro is kept as a begin whose forms are expanded
+;; one by one. _expand would turn it into a lambda body, so the definitions made
+;; by a macro such as define-record-type (or any macro that expands into
+;; (begin (define ...) ...)) would be local to that lambda and would be lost.
+;; Analyzing the begin later splices them back into the current environment.
+(define (_expand-toplevel exp env rename-env local-renamed)
+  (define (expand-begin forms)
+    (let loop ((forms forms)
+               (result '()))
+      (if (null? forms)
+          (cons 'begin (reverse result))
+          (loop (cdr forms)
+                (cons (_expand-toplevel (car forms) env rename-env local-renamed)
+                      result)))))
+  (define (begin-form? e)
+    (and (pair? e) (eq? 'begin (car e)) (list? e)))
+  (let ((macro (and (pair? exp)
+                    (symbol? (car exp))
+                    (not (eq? 'begin (car exp)))
+                    (let ((val (env:lookup (car exp) env #f)))
+                      (cond
+                        ((tagged-list? 'macro val) val)
+                        ((Cyc-macro? val) (list 'macro val))
+                        (else #f))))))
+    (cond
+      ((begin-form? exp)
+       (expand-begin (cdr exp)))
+      (macro
+       (let ((expanded (macro:expand exp macro env rename-env local-renamed)))
+         (if (begin-form? expanded)
+             (expand-begin (cdr expanded))
+             (_expand-toplevel expanded env rename-env local-renamed))))
+      (else
+       (_expand exp env rename-env '() local-renamed)))))
 
 (define (macro:syntax-rules? exp)
   (eq? 

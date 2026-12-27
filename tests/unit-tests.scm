@@ -412,6 +412,38 @@
   (indirect-def a 3)
   a)
  '3)
+;; Macros that expand into (begin (define ...) ...) must define their
+;; variables in the environment used by eval
+(eval '(define-syntax eval-def-two
+         (syntax-rules ()
+           ((_ a b) (begin (define a 1) (define b 2))))))
+(eval '(eval-def-two eval-def-a eval-def-b))
+(assert:equal "macro: eval macro expanding into begin with defines"
+  (eval '(list eval-def-a eval-def-b))
+  '(1 2))
+(eval '(define-syntax eval-def-nested
+         (syntax-rules ()
+           ((_ a b c) (begin (eval-def-two a b) (define c 3))))))
+(eval '(eval-def-nested eval-def-n1 eval-def-n2 eval-def-n3))
+(assert:equal "macro: eval macro expanding into begin with a nested macro"
+  (eval '(list eval-def-n1 eval-def-n2 eval-def-n3))
+  '(1 2 3))
+(eval '(define-record-type <eval-pare>
+         (eval-kons x y)
+         eval-pare?
+         (x eval-kar)
+         (y eval-kdr)))
+(assert:equal "macro: eval define-record-type"
+  (eval '(let ((k (eval-kons 1 2)))
+           (list (eval-pare? k) (eval-kar k) (eval-kdr k))))
+  '(#t 1 2))
+(assert:equal "macro: eval macro expanding into begin with defines in a body"
+  (eval '(begin
+           (define (eval-def-f)
+             (eval-def-two p q)
+             (+ p q))
+           (eval-def-f)))
+  3)
 ;; END macros
 
 ;; Record types

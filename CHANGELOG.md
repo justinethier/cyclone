@@ -17,6 +17,7 @@ Bug Fixes
 - Updated `sqrt` to properly handle complex results given non-complex input. EG: `(sqrt -1) ==> 1i`. And updated the parser to properly handle `+i` and `-i`. Thanks to Christopher Hebert for the bug reports!
 - Updated `cond-expand` to raise an error if no clauses match, instead of returning `#t`.
 - Use remaining stack size to determine where to allocate large objects. This avoids the possibility of a large object overflowing the stack.
+- Fixed the interpreter (`icyc` and `eval`) so that a macro expanding into `(begin (define ...) ...)`, such as `define-record-type`, defines its variables in the current environment instead of a temporary scope. Thanks to natethern for the bug report!
 
 ## 0.36.0 - February 14, 2024
 
